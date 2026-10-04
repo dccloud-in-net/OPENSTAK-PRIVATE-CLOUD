@@ -18,6 +18,7 @@ openrc.*
 
 # Terraform/OpenTofu local data, state, plans and local settings
 .terraform/
+.state/
 *.tfstate
 *.tfstate.*
 *.tfplan
@@ -37,6 +38,8 @@ override.tf.json
 *_override.tf.json
 backend.hcl
 *.backend.hcl
+*.tfbackend
+!*.tfbackend.example
 crash.log
 crash.*.log
 

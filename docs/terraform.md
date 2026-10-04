@@ -2,11 +2,11 @@
 
 `terraform/provider` is a small root configuration for installing and checking
 the OpenStack provider. It contains required tool versions, provider settings,
-two inputs and the provider lockfile. There are no resources, data sources,
-modules, outputs or backend settings.
+two inputs and the provider lockfile. Phase 5 adds an explicitly approved local
+development backend. There are no resources, data sources, modules or outputs.
 
-This root establishes a tested toolchain before state and resource ownership are
-implemented. It does not establish cloud compatibility or provision a tenant.
+This root establishes a tested toolchain before resource ownership and
+provisioning. It does not establish cloud compatibility or provision a tenant.
 The ownership boundaries in [the architecture](architecture.md) still determine
 where future resource configurations belong.
 
@@ -35,6 +35,7 @@ See [Terraform's dependency lockfile documentation](https://developer.hashicorp.
 | File | Purpose |
 | --- | --- |
 | `versions.tf` | Terraform constraint and exact provider requirement |
+| `backend.tf` | Native local development state paths |
 | `providers.tf` | Explicit provider behavior |
 | `variables.tf` | Required cloud profile and region inputs |
 | `.terraform.lock.hcl` | Provider selection and package checksums |
@@ -79,21 +80,25 @@ provider's logging setting. See the
 [provider authentication implementation](https://github.com/terraform-provider-openstack/utils/blob/6ca14d74255d/auth/config.go).
 Keep diagnostic output free of authentication data.
 
-There is no remote backend yet. A future plan or apply could use local state if
-run without the required backend work. Do not run plan, apply, import, state
-commands or destroy against this root. Phase 5 must establish approved state
-storage before resource plans or provisioning. Backend location, ownership,
-access, encryption, concurrency control and recovery remain
-`UNKNOWN / REQUIRES INPUT`.
+Local development state is explicitly configured. This shared checkout requires
+the private local state paths and `TF_DATA_DIR` in [the state guide](state.md)
+because the shared volume rejected native file locks. Production remote state,
+encryption and independent recovery remain prerequisites for production work.
+Do not run plan, apply, import, state changes or destroy against this validation
+root; resource work belongs to a separately approved implementation phase.
 
 ## Configuration checks
 
 From a working copy of `terraform/provider`, run:
 
 ```sh
+umask 077
+export OPENSTACK_STATE_DIR="$HOME/.local/state/openstack-cloud-foundation/provider"
+export TF_DATA_DIR="$OPENSTACK_STATE_DIR/.terraform"
+export TF_CLI_CONFIG_FILE="$OPENSTACK_STATE_DIR/terraform.tfrc"
 unset OS_DEBUG TF_LOG TF_LOG_CORE TF_LOG_PROVIDER TF_LOG_PATH
 terraform fmt -check -diff
-terraform init -backend=false -input=false -lockfile=readonly
+terraform init -input=false -lockfile=readonly -backend-config="$OPENSTACK_STATE_DIR/backend.hcl"
 terraform validate
 tflint --config=.tflint.hcl
 checkov --directory . --framework terraform --skip-download --skip-results-upload --download-external-modules false
@@ -107,17 +112,22 @@ The child environment omitted authentication, logging and injected CLI arguments
 No cloud input values or credentials were supplied.
 
 Initialization needs the public provider registry or an approved package mirror.
-`-backend=false` avoids backend initialization; it does not make provider downloads
-offline. `validate` checks configuration against installed provider schemas and
+Backend initialization uses the configured local filesystem paths. For a separate
+configuration-only check, `-backend=false` avoids backend initialization; it does
+not make provider downloads offline. `validate` checks installed provider schemas and
 does not validate remote services. See
 [Terraform validation](https://developer.hashicorp.com/terraform/cli/commands/validate).
 
-Run checks in a dedicated temporary copy of all five maintained provider files
+Run checks in a dedicated temporary copy of all six maintained provider files
 when the downloaded package and `.terraform` directory are not being retained.
-Include the lockfile and lint configuration in that copy. Remove the temporary
-copy and its downloads on success and failure, and verify removal. Keep the
-maintained source and lockfile. No credential copies, saved plans, state or
-inventory reports are needed for these checks.
+Include the lockfile and lint configuration in that copy. Give that check its
+own temporary `TF_DATA_DIR` and initialize with `-backend=false`. Do not inherit
+the active home-directory `TF_DATA_DIR` or pass the active `backend.hcl` to a
+disposable check. Persistence tests instead need their own isolated test-only
+backend paths, as described in the state guide. Remove the temporary copy and
+its downloads on success and failure, and verify removal. Keep maintained source
+and the lockfile. No credential copies, saved plans, active state or inventory
+reports are needed for configuration-only checks.
 
 If initialization fails, check registry access, the tool version and the locked
 provider version. A checksum failure requires investigation of the download and
@@ -137,12 +147,13 @@ Checkov reported one passed check (`CKV_OPENSTACK_1`, no hardcoded provider
 password, token or application credential secret), zero failures, zero skips
 and zero parsing errors. A separate scan of a complete temporary source copy
 confirmed those results without an installed provider. There are no managed
-resources to scan, so this is limited source coverage. No connected provider
-authentication, resource operation, backend
-operation, plan, apply or cloud compatibility test was performed.
+resources to scan, so this is limited source coverage. Those Phase 4 checks
+performed no connected provider authentication, resource operation, backend
+operation, plan, apply or cloud compatibility test.
 
 The downloaded package, initialization metadata, temporary CLI configuration and
 scanner configuration were removed after the checks. Only the generated provider
 lockfile is retained with the maintained source. Architecture and security review
 found no actionable issue in the configuration; connected execution remains
-subject to the prerequisites above.
+subject to the prerequisites above. Phase 5 local initialization and isolated
+state behavior checks are recorded separately in [the state guide](state.md).

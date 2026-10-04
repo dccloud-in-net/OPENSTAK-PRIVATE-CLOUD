@@ -91,9 +91,15 @@ application teams privileged state access to obtain a network ID.
 only outputs are used, as described in the
 [remote-state data source documentation](https://developer.hashicorp.com/terraform/language/state/remote-state-data).
 
-Phase 5 must verify remote state encryption, restricted access, writer locking,
-versioning or equivalent recoverable history, backups and restoration. The
-backend, storage location and recovery owner are `UNKNOWN / REQUIRES INPUT`.
+Phase 5 implements local development state under explicit approval. The shared
+checkout requires private local state and working-data paths because the shared
+volume rejected native locking; see [the state guide](state.md). This exception
+allows development to continue and does not satisfy production state controls.
+
+Before production, verify remote state encryption, restricted access, writer
+locking, versioning or equivalent recoverable history, backups and restoration.
+The production backend, storage location and recovery owner remain
+`UNKNOWN / REQUIRES INPUT`.
 Do not infer Swift availability from other OpenStack services. A backend without
 locking requires an approved exclusive-writer control before adoption. Production
 state must never be kept in Git or on an unmanaged workstation.
@@ -316,7 +322,7 @@ named owners and the outstanding values remain `UNKNOWN / REQUIRES INPUT`.
 | Cloud release, deployment and API policy | Platform owner | Supported deployment details and verified scopes/permissions before cloud-connected implementation. |
 | HTTPS and credential mechanism | Platform/security owners | Trusted endpoints/CA and explicit execution identity before cloud-connected plans or changes. |
 | Tool/provider compatibility | Infrastructure owner | Tested versions, constraints, lockfile and service catalog compatibility in Phase 4, including Cinder's advertised `block-storage` type. |
-| Remote state | Backend/security owners | Approved backend and verified access, encryption, writer control and restoration in Phase 5, before managed provisioning. |
+| State | Backend/security owners | Approved local development setup in Phase 5; verified remote access, encryption, writer control and independent restoration before production provisioning. |
 | Domain/project/naming standards | Identity owner | Approved organization boundaries and grants before Phases 6–8 resource plans. |
 | Finite quota profiles | Capacity/application owners | Approved limits and capacity assessment before Phase 9 resource plans. |
 | Addressing, routing and security | Network/security owners | Allocations, connectivity and traffic contracts before Phases 10–12 resource plans. |
@@ -325,14 +331,14 @@ named owners and the outstanding values remain `UNKNOWN / REQUIRES INPUT`.
 | Optional services | Service/application owners | Availability, permissions and operating agreement before dependent resource plans. |
 | Observability, HA and recovery | Operations/platform owners | Integrations, tested failure domains and agreed RPO/RTO before production onboarding. |
 
-The next implementation phase is provider setup. With separate Phase 4 approval,
-it can introduce the minimum provider configuration, version constraints and
-lockfile and run offline configuration checks. It must not create resources,
-run an apply or bootstrap a backend as a side effect. Cloud-connected plans
-remain subject to the applicable decisions above.
+Phase 4 introduced provider configuration, version constraints and the lockfile
+without resources, an apply or backend bootstrap. Phase 5 adds the explicitly
+approved local development state setup. The next phase is Keystone identity
+foundation and requires separate Phase 6 approval. Cloud-connected plans remain
+subject to the applicable decisions above.
 
-Subsequent approved phases establish state, identity, quotas and networking
-before workload onboarding. Each resource change needs a reviewed plan, exact
+Subsequent approved phases establish identity, quotas and networking before
+workload onboarding. Each resource change needs a reviewed plan, exact
 ownership, known inputs and approval. High-risk identity, routing, deletion,
 shared-network, encryption or state changes require approval for that concrete
 change even when the implementation phase is authorized.

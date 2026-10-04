@@ -32,6 +32,12 @@ applicable check; no resource security controls exist yet. See
 [the provider guide](docs/terraform.md) for commands, credential handling and
 the limits of these checks. No Terraform cloud connections or plans were run.
 
+Phase 5 implements the approved local development backend. The shared project
+volume rejected native file locks, so state and Terraform working data use a
+private directory under the operator's home. See [the state guide](docs/state.md)
+for paths, commands and verification. Production remote state and independent
+recovery remain required. The provider root still manages no resources.
+
 The directory name does not establish the network architecture. The topology
 will follow discovery of the actual OpenStack deployment.
 
@@ -45,7 +51,8 @@ docs/phases.md      Implementation sequence and phase status
 docs/discovery.md   Discovery usage, findings and limits
 docs/architecture.md  Proposed architecture, ownership and implementation gates
 docs/terraform.md   Provider setup, checks and connection prerequisites
-terraform/provider/  Provider validation root and generated lockfile
+docs/state.md       Local state setup, recovery limits and production requirements
+terraform/provider/  Provider root, local backend and generated lockfile
 python/discovery/  Read-only environment discovery utility
 python/requirements.txt  Required OpenStack SDK version
 tests/             Offline checks for the discovery safeguards
@@ -68,9 +75,10 @@ The existing CLI interpreter provides Python 3.13 and OpenStack SDK 4.9.0. The
 default Python 3.14 interpreter has no SDK. See
 [the discovery guide](docs/discovery.md) for the verified local interpreter and
 run commands. Provider checks used the existing Terraform 1.14.3, TFLint 0.61.0
-and Checkov 3.2.500. OpenStack provider 3.4.0 was downloaded and checked in a
-temporary directory; only its generated lockfile is retained. OpenTofu and
-connected provider operations remain untested.
+and Checkov 3.2.500. Phase 4 checked OpenStack provider 3.4.0 in a temporary
+directory and retained its generated lockfile. Phase 5 retains the installed
+package in the private local working-data directory. OpenTofu and connected
+provider operations remain untested.
 
 The ignored local `.env` can supply OpenStack connection fields through
 `--env-file .env`. Its existing entries are preserved. See the discovery guide
@@ -91,8 +99,8 @@ Sanitized configuration examples may be committed using names such as
 
 ## Next step
 
-Review the provider setup and approve Phase 5 for remote state and bootstrap.
-Backend selection, ownership, access, encryption, writer control and recovery
-remain `UNKNOWN / REQUIRES INPUT`. Those decisions are needed before a backend
-can be implemented. Cloud-connected work must also satisfy the architecture's
-decision gates. No infrastructure has been provisioned.
+Review the local state setup before approving Phase 6 for Keystone identity
+foundation. HTTPS endpoints, approved identity scope and permissions remain
+required for cloud-connected work. Production state, encryption and independent
+recovery standards remain `UNKNOWN / REQUIRES INPUT`. No infrastructure has
+been provisioned.

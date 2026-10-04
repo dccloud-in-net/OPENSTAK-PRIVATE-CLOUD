@@ -1,0 +1,65 @@
+# Local OpenStack authentication and credentials
+clouds.yaml
+clouds.yml
+secure.yaml
+secure.yml
+openrc
+openrc.*
+*.openrc
+*-openrc
+*-openrc.sh
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Terraform/OpenTofu local data, state, plans and local settings
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.plan
+tfplan
+plan.out
+*.plan.json
+plan.json
+tfplan.json
+*.tfvars
+*.tfvars.json
+!*.example.tfvars
+!*.example.tfvars.json
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+backend.hcl
+*.backend.hcl
+crash.log
+crash.*.log
+
+# Keep .terraform.lock.hcl and sanitized *.tfvars.example files in Git.
+
+# Python environments, bytecode and test caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Local working artifacts; these still require cleanup
+/tmp/
+/temp/
+/scratch/
+*.tmp
+*.log
+
+# Operating-system metadata
+.DS_Store
+._*

@@ -1,5 +1,13 @@
 # Provider setup
 
+The implemented roots compose reusable modules under `terraform/modules`.
+Provider configuration, authentication, backend selection and state ownership
+remain in each root. Modules contain resource definitions and their input/resource
+constraints; they have no backend or credential configuration. See
+[identity](identity.md), [platform catalogs](platform.md) and
+[tenant/workload onboarding](onboarding.md) for the implemented interfaces.
+The provider root below remains the original bootstrap reference.
+
 `terraform/provider` is a small root configuration for installing and checking
 the OpenStack provider. It contains required tool versions, provider settings,
 two inputs and the provider lockfile. Phase 5 adds an explicitly approved local

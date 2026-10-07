@@ -1,6 +1,6 @@
 """Offline checks for discovery output, scope, bounds and transport safeguards."""
 
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import ExitStack, redirect_stderr, redirect_stdout
 import importlib.util
 from io import StringIO
 import json
@@ -22,7 +22,7 @@ class DiscoveryTests(unittest.TestCase):
     def fake_connection(self, service_names, interface="public", project_id="project-id"):
         methods = (
             "regions domains projects groups roles role_assignments availability_zones "
-            "hypervisors aggregates flavors types"
+            "hypervisors aggregates flavors types clusters cluster_templates services"
         ).split()
         proxies = {}
         for service in service_names:
@@ -178,6 +178,162 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(result["count"], 2)
         self.assertEqual(get.call_count, 2)
 
+    def test_compute_and_magnum_service_lists_avoid_unsupported_pagination(self):
+        from keystoneauth1.session import Session
+        from openstack.compute.v2._proxy import Proxy as ComputeProxy
+        from openstack.container_infrastructure_management.v1._proxy import Proxy as MagnumProxy
+        from requests import Response
+
+        magnum_service = "container-infrastructure-management"
+        compute = ComputeProxy(session=Session(), endpoint_override="https://compute.invalid/v2.1", default_microversion="2.1")
+        magnum = MagnumProxy(session=Session(), endpoint_override="https://magnum.invalid/v1")
+        conn, proxies, _ = self.fake_connection(["compute", magnum_service])
+        proxies["compute"].services = compute.services
+        proxies[magnum_service].services = magnum.services
+
+        def response_for(url, **kwargs):
+            self.assertNotIn("limit", kwargs["params"])
+            self.assertNotIn("marker", kwargs["params"])
+            is_compute = url == "/os-services"
+            self.assertEqual(kwargs["params"], {"binary": "nova-compute"} if is_compute else {})
+            records = [{
+                "id": number, "binary": "nova-compute" if is_compute else "magnum-conductor",
+                "host": f"host-{number}", "state": "up", "status": "enabled",
+                "zone": "verified-zone", "forced_down": False,
+                "disabled_reason": "sensitive-value",
+            } for number in range(3)]
+            response = Response()
+            response.status_code = 200
+            response._content = json.dumps({"services" if is_compute else "mservices": records}).encode()
+            return response
+
+        args = SimpleNamespace(cloud="test", allow_http=False, max_items=2, summary=False)
+        with patch.object(compute, "get", side_effect=response_for) as compute_get, \
+                patch.object(magnum, "get", side_effect=response_for) as magnum_get:
+            report = discovery.discover(conn, args)
+        compute_get.assert_called_once()
+        magnum_get.assert_called_once()
+        for name in ("compute_services", "container_services"):
+            result = report["inventory"][name]
+            self.assertEqual(result["status"], "OK")
+            self.assertEqual(result["count"], 2)
+            self.assertTrue(result["truncated"])
+            self.assertEqual(result["items"][0]["state"], "up")
+            self.assertNotIn("disabled_reason", result["items"][0])
+        self.assertEqual(report["inventory"]["compute_services"]["items"][0]["availability_zone"], "verified-zone")
+        self.assertFalse(report["inventory"]["compute_services"]["items"][0]["is_forced_down"])
+        self.assertNotIn("sensitive-value", json.dumps(report))
+
+    def test_sdk_quota_detail_normalization_preserves_limits_usage_and_reservations(self):
+        from keystoneauth1.session import Session
+        from openstack.compute.v2._proxy import Proxy as ComputeProxy
+        from openstack.block_storage.v3._proxy import Proxy as StorageProxy
+        from requests import Response
+
+        compute = ComputeProxy(session=Session(), endpoint_override="https://compute.invalid/v2.1", default_microversion="2.1")
+        storage = StorageProxy(session=Session(), endpoint_override="https://storage.invalid/v3")
+        conn, proxies, _ = self.fake_connection(["compute", "block-storage"])
+        proxies["compute"].get_quota_set = compute.get_quota_set
+        proxies["block-storage"].get_quota_set = storage.get_quota_set
+        quota_fields = {
+            "compute_quotas": ("instances", "cores", "ram", "server_groups", "server_group_members"),
+            "storage_quotas": ("volumes", "gigabytes", "snapshots", "backups", "backup_gigabytes"),
+        }
+
+        def response_for(url, **kwargs):
+            section = "compute_quotas" if url.endswith("/detail") else "storage_quotas"
+            expected_url = "/os-quota-sets/project-id" + ("/detail" if section == "compute_quotas" else "")
+            self.assertEqual(url, expected_url)
+            self.assertEqual(kwargs.get("params", {}), {} if section == "compute_quotas" else {"usage": True})
+            body = {field: {"limit": number + 10, "in_use": number + 2, "reserved": number}
+                    for number, field in enumerate(quota_fields[section])}
+            body["unapproved_backend_field"] = {"limit": "sensitive-value", "in_use": "sensitive-value", "reserved": "sensitive-value"}
+            body["key_pairs" if section == "compute_quotas" else "per_volume_gigabytes"] = 25
+            response = Response()
+            response.status_code = 200
+            response._content = json.dumps({"quota_set": body}).encode()
+            return response
+
+        args = SimpleNamespace(cloud="test", allow_http=False, max_items=5, summary=False)
+        with patch.object(compute, "get", side_effect=response_for) as compute_get, \
+                patch.object(storage, "get", side_effect=response_for) as storage_get:
+            report = discovery.discover(conn, args)
+        compute_get.assert_called_once()
+        storage_get.assert_called_once()
+        for section, fields in quota_fields.items():
+            self.assertEqual(report["inventory"][section]["status"], "OK")
+            result = report["inventory"][section]["items"][0]
+            for number, field in enumerate(fields):
+                self.assertEqual(result[field], number + 10)
+                self.assertEqual(result[f"usage.{field}"], number + 2)
+                self.assertEqual(result[f"reservation.{field}"], number)
+        self.assertEqual(report["inventory"]["compute_quotas"]["items"][0]["key_pairs"], 25)
+        self.assertEqual(report["inventory"]["storage_quotas"]["items"][0]["per_volume_gigabytes"], 25)
+        self.assertNotIn("sensitive-value", json.dumps(report))
+
+    def test_service_access_failures_do_not_retry_or_mutate_resources(self):
+        from keystoneauth1.session import Session
+        from openstack.compute.v2._proxy import Proxy as ComputeProxy
+        from openstack.container_infrastructure_management.v1._proxy import Proxy as MagnumProxy
+        from requests import Response
+
+        for service, proxy_class, section, following in (
+            ("compute", ComputeProxy, "compute_services", "host_aggregates"),
+            ("container-infrastructure-management", MagnumProxy, "container_services", "container_clusters"),
+        ):
+            for status in (403, 401):
+                with self.subTest(service=service, status=status), ExitStack() as stack:
+                    conn, proxies, _ = self.fake_connection([service])
+                    proxy = proxy_class(session=Session(), endpoint_override="https://service.invalid/v1",
+                                        default_microversion="2.1" if service == "compute" else None)
+                    proxies[service].services = proxy.services
+                    response = Response()
+                    response.status_code = status
+                    response._content = json.dumps({"error": {"message": "sensitive-value"}}).encode()
+                    get = stack.enter_context(patch.object(proxy, "get", return_value=response))
+                    access = stack.enter_context(patch.object(conn.session.auth, "get_access", wraps=conn.session.auth.get_access))
+                    blocked_methods = ["post", "put", "patch", "delete"]
+                    if service != "compute":
+                        blocked_methods += ["get_cluster_certificate", "create_cluster_certificate"]
+                    mutations = [stack.enter_context(patch.object(proxy, name)) for name in blocked_methods]
+                    args = SimpleNamespace(cloud="test", allow_http=False, max_items=5, summary=False)
+                    report = discovery.discover(conn, args)
+                    get.assert_called_once()
+                    access.assert_called_once()
+                    for mutation in mutations:
+                        mutation.assert_not_called()
+                    self.assertEqual(report["inventory"][section]["status"], "ACCESS_DENIED" if status == 403 else "AUTHENTICATION_FAILED")
+                    self.assertEqual(report["inventory"][following]["status"], "OK" if status == 403 else "NOT_CHECKED")
+                    self.assertNotIn("sensitive-value", json.dumps(report))
+
+    def test_sdk_flavor_and_image_aliases_preserve_capacity_and_integrity_metadata(self):
+        from openstack.compute.v2.flavor import Flavor
+        from openstack.image.v2.image import Image
+
+        conn, proxies, _ = self.fake_connection(["compute", "image"])
+        flavor = Flavor.existing(**{
+            "id": "flavor-one", "vcpus": 4, "ram": 8192, "disk": 40, "swap": "512",
+            "OS-FLV-EXT-DATA:ephemeral": 10, "OS-FLV-DISABLED:disabled": True,
+            "extra_specs": {"unapproved_field": "sensitive-value"},
+        })
+        image = Image.existing(
+            id="image-one", architecture="x86_64", size=1024, virtual_size=2048,
+            os_hash_algo="sha512", os_hash_value="approved-digest", properties={"unapproved_field": "sensitive-value"},
+        )
+        proxies["compute"].flavors = lambda **kwargs: iter([flavor])
+        proxies["image"].images = lambda **kwargs: iter([image])
+        args = SimpleNamespace(cloud="test", allow_http=False, max_items=5, summary=False)
+        report = discovery.discover(conn, args)
+        result = report["inventory"]["flavors"]["items"][0]
+        self.assertTrue(result["is_disabled"])
+        self.assertEqual(result["ephemeral"], 10)
+        self.assertEqual(result["swap"], 512)
+        result = report["inventory"]["images"]["items"][0]
+        for field, value in (("architecture", "x86_64"), ("size", 1024), ("virtual_size", 2048),
+                             ("hash_algo", "sha512"), ("hash_value", "approved-digest")):
+            self.assertEqual(result[field], value)
+        self.assertNotIn("sensitive-value", json.dumps(report))
+
     def test_empty_missing_and_denied_results_are_distinct(self):
         self.assertEqual(discovery.collect(lambda: iter(()), "id", 1)["status"], "OK")
         self.assertEqual(discovery.collect(lambda: None, "id", 1, True)["status"], "NOT_FOUND")
@@ -305,6 +461,131 @@ class DiscoveryTests(unittest.TestCase):
                 self.assertEqual(report["services"]["identity"]["status"], "OK")
                 expected = [f"https://{interface[0]}.invalid/v3"] if interface else ["https://internal.invalid/v3", "https://public.invalid/v3"]
                 self.assertEqual(allowed, expected)
+
+    def test_magnum_catalog_aliases_select_only_the_preferred_region_endpoint(self):
+        service = "container-infrastructure-management"
+        for alias in ("container-infra", "container-infrastructure"):
+            with self.subTest(alias=alias):
+                conn, proxies, allowed = self.fake_connection([service], interface=["internal", "public"])
+                entry = conn.session.auth.get_access(conn.session).service_catalog.catalog[0]
+                entry["type"] = alias
+                entry["endpoints"] = [
+                    {"interface": "internal", "region_id": "other-region", "url": "https://other.invalid/v1"},
+                    {"interface": "public", "region": "verified-region", "url": "https://public.invalid/v1"},
+                    {"interface": "internal", "region_id": "verified-region", "url": "https://internal.invalid/v1"},
+                ]
+                args = SimpleNamespace(cloud="test", allow_http=False, max_items=5, summary=True)
+                with patch.object(proxies[service], "clusters", return_value=iter(())) as clusters, \
+                        patch.object(proxies[service], "cluster_templates", return_value=iter(())) as templates:
+                    report = discovery.discover(conn, args)
+                self.assertEqual(report["services"][service]["status"], "OK")
+                self.assertEqual(allowed, ["https://internal.invalid/v1"])
+                clusters.assert_called_once_with(max_items=6)
+                templates.assert_called_once_with(max_items=6)
+
+    def test_magnum_without_a_selected_region_does_not_query_cluster_inventory(self):
+        service = "container-infrastructure-management"
+        conn, proxies, allowed = self.fake_connection([service])
+        entry = conn.session.auth.get_access(conn.session).service_catalog.catalog[0]
+        entry["type"] = "container-infra"
+        for endpoint in entry["endpoints"]:
+            endpoint["region"] = "other-region"
+        args = SimpleNamespace(cloud="test", allow_http=False, max_items=5, summary=True)
+        with patch.object(proxies[service], "clusters") as clusters, \
+                patch.object(proxies[service], "cluster_templates") as templates:
+            report = discovery.discover(conn, args)
+        self.assertEqual(report["services"][service]["status"], "NO_SELECTED_ENDPOINT")
+        self.assertEqual(allowed, [])
+        self.assertNotIn("container_clusters", report["inventory"])
+        clusters.assert_not_called()
+        templates.assert_not_called()
+
+    def test_magnum_sdk_pagination_is_bounded_and_excludes_sensitive_fields(self):
+        from keystoneauth1.session import Session
+        from openstack.container_infrastructure_management.v1._proxy import Proxy
+        from requests import Response
+
+        service = "container-infrastructure-management"
+        proxy = Proxy(session=Session(), endpoint_override="https://magnum.invalid/v1")
+        conn, proxies, _ = self.fake_connection([service])
+        proxies[service].clusters = proxy.clusters
+        proxies[service].cluster_templates = proxy.cluster_templates
+        requests_by_resource = {"clusters": [], "clustertemplates": []}
+
+        def response_for(url, **kwargs):
+            key = url.rstrip("/").split("/")[-1]
+            requests_by_resource[key].append(kwargs["params"])
+            page = len(requests_by_resource[key])
+            self.assertLessEqual(page, 2)
+            numbers = (1,) if page == 1 else (2, 3, 4)
+            records = [{
+                "uuid": f"{key}-{number}", "name": f"approved-{number}",
+                "status": "CREATE_COMPLETE", "node_count": 3, "coe": "kubernetes",
+                "public": False, "tls_disabled": False, "master_lb_enabled": True,
+                "labels": {"token": "sensitive-value"},
+                "http_proxy": "http://user:sensitive-value@proxy.invalid",
+                "https_proxy": "https://user:sensitive-value@proxy.invalid",
+                "reason": "sensitive-value", "status_reason": "sensitive-value",
+                "csr": "sensitive-value", "pem": "sensitive-value",
+            } for number in numbers]
+            response = Response()
+            response.status_code = 200
+            response._content = json.dumps({key: records, "links": [{
+                "rel": "next", "href": f"https://magnum.invalid/v1/{key}?marker={key}-{numbers[-1]}&limit=2",
+            }]}).encode()
+            return response
+
+        args = SimpleNamespace(cloud="test", allow_http=False, max_items=2, summary=False)
+        with patch.object(proxy, "get", side_effect=response_for):
+            report = discovery.discover(conn, args)
+        for key, section in (("clusters", "container_clusters"), ("clustertemplates", "container_cluster_templates")):
+            result = report["inventory"][section]
+            self.assertEqual(result["status"], "OK")
+            self.assertEqual(result["count"], 2)
+            self.assertTrue(result["truncated"])
+            self.assertEqual([item["uuid"] for item in result["items"]], [f"{key}-1", f"{key}-2"])
+            self.assertEqual(requests_by_resource[key][0], {"limit": 3})
+            self.assertEqual(requests_by_resource[key][1]["marker"], [f"{key}-1"])
+            for item in result["items"]:
+                for field in ("labels", "http_proxy", "https_proxy", "reason", "status_reason", "csr", "pem"):
+                    self.assertNotIn(field, item)
+        self.assertEqual(report["inventory"]["container_clusters"]["items"][0]["node_count"], 3)
+        template = report["inventory"]["container_cluster_templates"]["items"][0]
+        self.assertEqual(template["coe"], "kubernetes")
+        self.assertFalse(template["is_public"])
+        self.assertFalse(template["is_tls_disabled"])
+        self.assertTrue(template["is_master_lb_enabled"])
+        self.assertNotIn("sensitive-value", json.dumps(report))
+
+    def test_magnum_denied_inventory_does_not_request_or_create_certificates(self):
+        from keystoneauth1.session import Session
+        from openstack.container_infrastructure_management.v1._proxy import Proxy
+        from requests import Response
+
+        service = "container-infrastructure-management"
+        proxy = Proxy(session=Session(), endpoint_override="https://magnum.invalid/v1")
+        conn, proxies, _ = self.fake_connection([service])
+        proxies[service].clusters = proxy.clusters
+        proxies[service].cluster_templates = proxy.cluster_templates
+        responses = []
+        for status, body in ((403, {"error": {"message": "sensitive-value"}}), (200, {"clustertemplates": []})):
+            response = Response()
+            response.status_code = status
+            response._content = json.dumps(body).encode()
+            responses.append(response)
+        args = SimpleNamespace(cloud="test", allow_http=False, max_items=5, summary=False)
+        with patch.object(proxy, "get", side_effect=responses) as get, \
+                patch.object(proxy, "get_cluster_certificate") as get_certificate, \
+                patch.object(proxy, "create_cluster_certificate") as create_certificate:
+            report = discovery.discover(conn, args)
+        self.assertEqual(report["inventory"]["container_clusters"]["status"], "ACCESS_DENIED")
+        self.assertEqual(report["inventory"]["container_clusters"]["count"], 0)
+        self.assertEqual(report["inventory"]["container_cluster_templates"]["status"], "OK")
+        self.assertEqual(get.call_count, 2)
+        self.assertEqual([call.args[0] for call in get.call_args_list], ["/clusters", "/clustertemplates"])
+        get_certificate.assert_not_called()
+        create_certificate.assert_not_called()
+        self.assertNotIn("sensitive-value", json.dumps(report))
 
     def test_summary_excludes_identifiers_in_encryption_sections(self):
         conn, proxies, _ = self.fake_connection(["block-storage"])

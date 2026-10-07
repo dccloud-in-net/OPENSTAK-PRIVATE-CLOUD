@@ -1,0 +1,19 @@
+module "workload" {
+  source                    = "../modules/workload"
+  region_name               = var.region_name
+  project_id                = var.project_id
+  execution_evidence        = var.execution_evidence
+  ownership                 = var.ownership
+  review_time               = var.review_time
+  approved_profiles         = var.approved_profiles
+  image_catalog             = var.image_catalog
+  flavor_catalog            = var.flavor_catalog
+  volume_type_catalog       = var.volume_type_catalog
+  network_catalog           = var.network_catalog
+  security_group_catalog    = var.security_group_catalog
+  instances                 = var.instances
+  capacity_limits           = var.capacity_limits
+  require_high_availability = var.require_high_availability
+  server_group_name         = var.server_group_name
+  data_volumes              = var.data_volumes
+}

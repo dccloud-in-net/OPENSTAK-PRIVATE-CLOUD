@@ -27,6 +27,16 @@ Create a directory only when it contains necessary project files. Do not create
 empty directories, placeholder modules, duplicate rules files, or scaffolding
 for features that have not been approved.
 
+## Approved implementation scope
+
+The operator approved completing Phases 6–30 together on 4 October 2026. For
+this batch, proceed through the remaining code, checks and documentation without
+stopping for another phase approval. Record the result and limitations for each
+phase in docs/phases.md and provide one short handover. This approval does not
+authorize cloud changes, resolve unknown inputs or establish production readiness.
+
+The usual rule below applies to work outside this explicitly approved batch.
+
 ## Work one phase at a time
 
 Follow the phase sequence in [docs/phases.md](docs/phases.md). Approval to start
@@ -88,6 +98,11 @@ Prefer direct resource definitions, clear variables, useful outputs and input
 validation. Keep locals and dynamic blocks limited to cases that improve
 readability. Use secure defaults and explicit configuration for consequential
 choices. Do not default quotas to unlimited capacity.
+
+The operator explicitly requires module-based Terraform for the approved batch.
+Place cohesive resource definitions and reusable security constraints in small
+modules. Roots own provider credentials, backends, approved catalogs and module
+composition. Modules must not configure authentication or a state backend.
 
 Create a module when it provides a clear benefit: reuse, a resource boundary,
 less duplication, a stable interface or simpler maintenance. Keep its interface

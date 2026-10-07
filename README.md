@@ -1,106 +1,109 @@
 # OpenStack Cloud Foundation
 
-This repository will provision and govern tenant resources in an existing
-OpenStack cloud. Terraform/OpenTofu is the main infrastructure tool. Small Python
-scripts will support discovery, validation and operations where they are needed.
-
-The goal is a secure, reusable foundation that infrastructure engineers can
-understand, review and operate with standard tools.
+This repository manages approved tenant resources in an existing OpenStack
+cloud. Terraform modules provide the infrastructure definitions. Small Python
+utilities perform read-only discovery and operational checks.
 
 ## Current status
 
-Phase 1 established the repository and working rules. Phase 2 completed read-only
-cloud discovery using the existing `.env` after explicit HTTP approval. Keystone,
-Nova, Neutron, Glance and Cinder are reachable in `RegionOne`. All 27 attempted
-inventory sections completed without truncation; 25 offline tests passed.
+The operator approved implementing the remaining phases together on
+4 October 2026. Identity, quotas, private catalogs, tenant networking, security
+groups, workloads and optional service definitions are implemented as reusable
+modules. Roots keep provider configuration, state boundaries and reviewed input
+catalogs separate. Checks, plan review and recovery procedures accompany the code.
 
-The only visible compute host is disabled, no external network is visible, and
-encrypted storage is unverified. Octavia, Barbican and Designate are not advertised
-to this account. Operator decisions remain open for deployment details, approved
-network ranges, identity standards, state, observability and recovery. See
-[the findings and limitations](docs/discovery.md) before designing infrastructure.
-This repository is not ready for production provisioning.
+Production acceptance remains open. The discovered compute host is disabled,
+no external network is visible, encryption is
+unverified and HTTPS provisioning endpoints have not been supplied. Octavia,
+Designate and Barbican were not advertised to the discovery account. Actual
+profile values, approved identity scope, backend controls and operational
+evidence remain `UNKNOWN / REQUIRES INPUT`. No infrastructure has been provisioned.
 
-Phase 3 completed the architecture design and engineering review. The
-[architecture design](docs/architecture.md) sets out proposed ownership, tenant
-boundaries, state access and the decisions required before provisioning.
+See [discovery](docs/discovery.md), [architecture](docs/architecture.md),
+[phase status](docs/phases.md) and [production readiness](docs/readiness.md).
 
-Phase 4 introduced the minimum OpenStack provider root, explicit version
-constraints and a generated provider lockfile. Installation, formatting,
-configuration validation and linting passed. Source scanning passed its one
-applicable check; no resource security controls exist yet. See
-[the provider guide](docs/terraform.md) for commands, credential handling and
-the limits of these checks. No Terraform cloud connections or plans were run.
+## Terraform structure
 
-Phase 5 implements the approved local development backend. The shared project
-volume rejected native file locks, so state and Terraform working data use a
-private directory under the operator's home. See [the state guide](docs/state.md)
-for paths, commands and verification. Production remote state and independent
-recovery remain required. The provider root still manages no resources.
+| Root | Reusable modules | Scope |
+| --- | --- | --- |
+| terraform/identity | identity, quotas | Approved domains, projects, groups, memberships, project grants and finite service quotas. |
+| terraform/platform | catalog | Private flavors, approved private image registration and storage-type governance/access. |
+| terraform/tenant | tenant_network, security_groups | One approved project's private networks, explicit routing and traffic contracts. |
+| terraform/workload | workload, load_balancer, dns | Approved encrypted-volume-backed workloads and explicitly enabled optional services. |
+| terraform/provider | Provider bootstrap reference | Tool/provider requirements and the tested local development setup; no resources. |
 
-The directory name does not establish the network architecture. The topology
-will follow discovery of the actual OpenStack deployment.
+Modules live under [terraform/modules](terraform/modules). They declare provider
+requirements and enforce resource-level constraints. Providers and backends
+remain in roots. Root inputs select approved profiles and carry explicit
+execution evidence. No environment, identifier, address allocation, quota
+standard, shared uplink or optional capability is fabricated.
 
-## Repository contents
+Identity and shared catalogs require privileged, separately approved execution
+scopes. Tenant and workload roots use one approved project and region each.
+Pass reviewed identifiers through explicit inputs; application teams do not
+need privileged remote-state access. Each state scope has one owner and a
+distinct backend location. New resources are optional until their real inputs
+are supplied; existing resources remain externally owned references.
 
-```text
-AGENTS.md           Working rules for changes, reviews and operations
-README.md           Purpose, current status and repository guide
-.gitignore          Local credentials, state, plans and working artifacts
-docs/phases.md      Implementation sequence and phase status
-docs/discovery.md   Discovery usage, findings and limits
-docs/architecture.md  Proposed architecture, ownership and implementation gates
-docs/terraform.md   Provider setup, checks and connection prerequisites
-docs/state.md       Local state setup, recovery limits and production requirements
-terraform/provider/  Provider root, local backend and generated lockfile
-python/discovery/  Read-only environment discovery utility
-python/requirements.txt  Required OpenStack SDK version
-tests/             Offline checks for the discovery safeguards
+## Run and review
+
+Read [the Terraform guide](docs/terraform.md) for tools and authentication,
+[identity](docs/identity.md) for project requests, [platform](docs/platform.md)
+for catalogs, and [onboarding](docs/onboarding.md) for tenant/workload inputs.
+[Networking](docs/networking.md) explains traffic and isolation checks.
+
+Local development state uses private host storage because the shared project
+drive rejected native locking. Use a distinct state and working-data path for
+each root/project/region scope, as described in [state handling](docs/state.md).
+Production requires verified restricted remote state, encryption, locking and
+independent recovery. Terraform does not load the local `OPENSTACK_*` `.env`;
+it uses an approved cloud profile through the existing credential mechanism.
+
+The verified tools are Terraform 1.14.3, OpenStack provider 3.4.0, Python 3.13
+with OpenStack SDK 4.9.0, TFLint 0.61.0 and Checkov 3.2.500. Development-only
+Python dependencies, including Bandit, are declared in
+[requirements-dev.txt](python/requirements-dev.txt). OpenTofu and hosted Linux
+execution require separate validation.
+
+```sh
+python3 -B scripts/check.py
+bandit -r python scripts -f json
 ```
 
-Additional roots and scripts will be added when an approved phase needs them.
-Empty directories and placeholder modules are not required.
+On this workstation use
+`/Library/Frameworks/Python.framework/Versions/3.13/bin/python3`.
+The check runner copies public configuration and modules into temporary
+directories, removes inherited cloud/debug settings, verifies the lockfiles and
+runs explicit mock plans. It cleans those copies on success and failure.
 
-Read [the working rules](AGENTS.md) before changing files. Follow
-[the phase register](docs/phases.md) for the implementation sequence. Complete
-one phase, review its changes and validation, then obtain approval for the next.
+The [CI guide](docs/cicd.md) covers source checks, a gated manual connected plan,
+restricted one-day review artifacts and human-approved native apply. Code approval
+does not authorize concrete cloud changes. No pipeline automatically applies,
+destroys or fixes drift.
 
-## Tools and dependencies
+## Operations and recovery
 
-Repository inspection found Git, Python, Terraform, the OpenStack CLI, TFLint
-and Checkov on the local PATH. OpenTofu was not on the PATH. Tool availability
-does not establish version compatibility, SDK availability or cloud access.
+The [operations guide](docs/operations.md) covers logging, monitoring, security
+events, ownership/showback and read-only postdeployment checks.
+The [observability configuration plan](docs/observability.md) records the
+OpenStack and Kubernetes inputs needed for the proposed telemetry stack.
+[Recovery](docs/recovery.md) separates state, configuration, platform and
+application-data restoration and lists the actual HA/DR evidence still needed.
+Terraform does not restore application data or encryption keys.
 
-The existing CLI interpreter provides Python 3.13 and OpenStack SDK 4.9.0. The
-default Python 3.14 interpreter has no SDK. See
-[the discovery guide](docs/discovery.md) for the verified local interpreter and
-run commands. Provider checks used the existing Terraform 1.14.3, TFLint 0.61.0
-and Checkov 3.2.500. Phase 4 checked OpenStack provider 3.4.0 in a temporary
-directory and retained its generated lockfile. Phase 5 retains the installed
-package in the private local working-data directory. OpenTofu and connected
-provider operations remain untested.
+[Discovery](python/discovery/discover.py) reads inventory with explicit bounded
+requests. [The audit utility](python/operations/audit.py) checks approved
+project resources and expected denied reads over verified HTTPS. Neither utility
+changes cloud resources or prints credentials.
 
-The ignored local `.env` can supply OpenStack connection fields through
-`--env-file .env`. Its existing entries are preserved. See the discovery guide
-for the required names and file access rules. The utility reads the file directly
-and does not execute its contents.
+## Repository custody
 
-## Handling local files
+Read [the working rules](AGENTS.md) before changing files. Keep cloud profiles,
+credentials, state, plans, private requests and reports outside Git. The existing
+ignored owner-only `.env` is preserved. Retain root provider lockfiles; do not
+create separate backend configuration or provider blocks inside reusable modules.
 
-Do not commit credentials, tokens, private keys, cloud authentication files,
-Terraform state or saved plans. Ignore rules are a precaution; review files
-before staging or sharing them. Ignoring a file does not make it safe to retain.
-
-Use temporary directories outside the repository for working artifacts and clean
-them on success and failure. Check both untracked and ignored files before
-closing a phase. Retain root provider lockfiles in Git with their configuration.
-Sanitized configuration examples may be committed using names such as
-`settings.tfvars.example`; real local variable files remain ignored.
-
-## Next step
-
-Review the local state setup before approving Phase 6 for Keystone identity
-foundation. HTTPS endpoints, approved identity scope and permissions remain
-required for cloud-connected work. Production state, encryption and independent
-recovery standards remain `UNKNOWN / REQUIRES INPUT`. No infrastructure has
-been provisioned.
+Remove temporary copies, reports, downloaded tools, plans and filesystem
+sidecars when their purpose ends. Intentionally retained private runtime data
+and review artifacts need documented owners, access and retention. The phase
+register records validation and cleanup evidence.

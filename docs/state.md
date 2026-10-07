@@ -1,5 +1,43 @@
 # State storage
 
+## Module roots and state scopes
+
+Reusable modules have no backends. Each root owns its state. The Phase 5 runtime
+below belongs only to `terraform/provider` and must not be reused for identity,
+platform, tenant or workload state. Select a distinct private local directory
+for each root, approved project/administrator scope and region.
+
+The later roots declare the native local development backend and ignore `.state`.
+On this shared checkout, use private host paths instead of the source-relative
+defaults. The operator supplies a stable local `STATE_SCOPE` label that identifies
+the reviewed ownership boundary; changing inputs does not authorize reusing an
+unrelated scope's state.
+
+```sh
+umask 077
+: "${ROOT:?Select identity, platform, tenant or workload}"
+: "${STATE_SCOPE:?Select the approved local state scope}"
+export OPENSTACK_STATE_DIR="$HOME/.local/state/openstack-cloud-foundation/$ROOT/$STATE_SCOPE"
+mkdir -p "$OPENSTACK_STATE_DIR"
+export TF_DATA_DIR="$OPENSTACK_STATE_DIR/.terraform"
+unset TF_LOG TF_LOG_CORE TF_LOG_PROVIDER TF_LOG_PATH OS_DEBUG
+terraform -chdir="terraform/$ROOT" init -input=false -lockfile=readonly \
+  -backend-config="path=$OPENSTACK_STATE_DIR/terraform.tfstate" \
+  -backend-config="workspace_dir=$OPENSTACK_STATE_DIR/workspaces"
+```
+
+Use an approved CLI configuration that disables checkpoint telemetry, sets the
+required installation source and contains no credentials. Clear inherited
+`TF_CLI_ARGS*` or unrelated credentials before execution. Verify ownership and
+owner-only directory/file access; an existing directory may have older modes.
+Use the same paths for every command on that scope. Do not disable locking,
+migrate state or create a fabricated empty snapshot to make initialization pass.
+
+Production backend selection is a separate reviewed step. The
+[manual CI plan procedure](cicd.md) uses an explicitly verified HTTPS S3-compatible
+service in a new isolated source copy. It does not migrate development state or
+select an unverified OpenStack storage endpoint.
+
 Local state was selected for development after approval to keep state locally
 or use OpenStack storage. `terraform/provider/backend.tf` declares Terraform's
 native local backend. Production remote state remains a separate prerequisite.

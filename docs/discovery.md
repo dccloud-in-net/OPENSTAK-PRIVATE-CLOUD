@@ -5,7 +5,67 @@ is designed or provisioned. The utility reads OpenStack APIs and writes a JSON
 report to standard output. It does not create project resources, change access,
 or request stronger credentials when access is denied.
 
-## Current findings
+## Read-only refresh — 7 October 2026
+
+The operator selected the OpenStack private cloud for the proposed observability
+stack and requested an access check. Authentication and bounded inventory reads
+succeeded in `RegionOne` using the existing local connection configuration. The
+earlier HTTP exception was reused for read-only discovery. Both configured
+connection sources still require that exception; verified HTTPS remains required
+before provisioning.
+
+| Check | Result |
+| --- | --- |
+| Core APIs | Keystone, Nova, Neutron, Glance and Cinder reads succeeded. |
+| Magnum | API discovery and cluster/template list reads succeeded. No visible clusters or cluster templates were returned; neither list was truncated. |
+| Compute | One visible QEMU host reports `up` and `disabled`. The single visible compute availability zone reports unavailable. |
+| Compute service | The visible `nova-compute` service reports `up`, `disabled` and not forced down. Its disabling cause remains an operator diagnosis. |
+| Magnum service | The visible `magnum-conductor` reports `up`. This does not verify the configured driver or successful provisioning. |
+| Networking | No external networks or floating IPs are visible to this account. Approved connectivity to registries, telemetry sources and incident destinations remains unresolved. |
+| Storage | The visible Cinder volume type has no populated encryption provider. Storage encryption, backup and object-storage support remain unverified. |
+| Optional services | Octavia, Barbican and Designate remain unadvertised to this caller. |
+| Quotas | Current-project limits remain 10 instances, 20 cores, 51,200 MiB RAM, 10 volumes and 1,000 GiB volume capacity. These limits are not approved cluster sizing or evidence of free capacity. |
+| Current usage | Nova reports one instance using eight cores and 16,384 MiB RAM, with no reported reservations for those fields. Cinder reports zero volumes/GiB used or reserved. |
+| Catalog fit | The five visible flavors have nonzero local disk; no zero-local-disk flavor was returned for the workload module's encrypted-volume policy. The two visible active images are public, with approval and bootstrap compatibility unverified. |
+
+An empty Magnum list establishes that no clusters are visible through that API
+and credential scope. It does not rule out Kubernetes installed outside Magnum.
+The location and access method for any independently managed cluster remain
+`UNKNOWN / REQUIRES INPUT`. Successful Magnum reads do not verify a usable
+provisioning driver, approved template, supported Kubernetes version or lifecycle
+operations.
+
+The discovery utility now checks Magnum when its advertised endpoint matches the
+selected region and interface. It accepts the `container-infra` and
+`container-infrastructure` catalog aliases. Cluster and template list reads use
+the existing bounds, guarded transport and explicit output fields. Proxy values,
+arbitrary labels, status reasons, certificates and kubeconfig are excluded.
+No certificate API is called.
+
+Cluster preparation also reads Nova compute-service and Magnum service status.
+Free-text disabled reasons are excluded because they can contain operator-entered
+sensitive information. Detailed Nova/Cinder quotas retain the scalar limits and
+report only named usage/reservation fields. Flavor fields identify disabled,
+ephemeral and swap settings; image fields include selected size and digest
+metadata. None of these fields establishes an approved catalog or root cause.
+
+At this observation, unused compute quota is nine instances, twelve cores and
+34,816 MiB RAM. This is quota headroom, not schedulable physical capacity. The
+disabled service and unavailable zone remain unresolved. Approved flavors,
+images and encrypted storage are needed before the existing workload module
+can be used for a VM-based cluster.
+
+Live reports were processed in memory. Only the nonsecret findings above were
+retained. No cluster, template, host, network, volume, permission or state was
+changed. No additional credentials are needed for these inventory reads.
+
+Before a cluster plan, platform operators need to establish schedulable compute,
+approved connectivity, secure API access, approved images, storage and secret
+custody. Any correction to the disabled host or shared network is a separate
+reviewed platform change. The cluster method, service owners, object storage,
+failure domains and recovery targets remain `UNKNOWN / REQUIRES INPUT`.
+
+## Initial discovery — 4 October 2026
 
 Read-only discovery authenticated successfully using the existing local `.env`
 after approval to use HTTP. The service catalog and identity API verified
@@ -207,8 +267,8 @@ blocked unless its origin was approved from the selected configuration/catalog.
 1–1000. The utility checks one extra record to identify truncation. A truncated
 section is incomplete and needs a deliberate rerun or operator input.
 
-Regions, roles, role assignments, network extensions and agents use the outer
-record bound without sending a server `limit`. The inspected SDK otherwise adds
+Regions, roles, role assignments, network extensions, agents and compute/Magnum
+service lists use the outer record bound without sending a server `limit`. The inspected SDK otherwise adds
 unsupported limits or synthesizes repeated marker requests on these APIs.
 Response byte size is not bounded; an API may return a complete collection in
 one response. Supported server next links remain enabled. SDK 4.9 ignores
@@ -271,7 +331,14 @@ assignments; compute zones, visible hosts, aggregates, flavors and quotas;
 network extensions, zones, visible networks and subnets; current-project routers,
 floating IPs, security groups, rules and quotas; visible image attributes;
 storage zones, types, quotas and encryption metadata; and available load-balancer
-provider/quotas and DNS zones.
+provider/quotas and DNS zones; and visible Magnum services, clusters and cluster
+templates. Nova compute-service state and current project compute/storage quota
+usage supplement the capacity checks.
+
+Magnum list fields omit certificate data, kubeconfig, proxy settings, arbitrary
+labels and status reasons. A cluster's API status does not verify Kubernetes
+health. Successful empty lists do not establish the absence of externally
+managed clusters. No all-projects option or certificate operation is used.
 
 Identity lists and shared resource lists follow the account's existing visibility.
 An administrator may see several projects. The utility does not change scope to

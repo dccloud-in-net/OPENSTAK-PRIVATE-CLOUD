@@ -25,8 +25,13 @@ SERVICES = {
     "load-balancer": "load_balancer",
     "key-manager": "key_manager",
     "dns": "dns",
+    "container-infrastructure-management": "container_infrastructure_management",
 }
-ALIASES = {"volume": "block-storage", "volumev2": "block-storage", "volumev3": "block-storage"}
+ALIASES = {
+    "volume": "block-storage", "volumev2": "block-storage", "volumev3": "block-storage",
+    "container-infra": "container-infrastructure-management",
+    "container-infrastructure": "container-infrastructure-management",
+}
 MANUAL_FACTS = (
     "openstack_release", "deployment_architecture", "neutron_backend",
     "storage_backends", "approved_address_ranges", "identity_standards",
@@ -218,7 +223,7 @@ def env_auth(path):
     fields = {
         "auth_url": "OPENSTACK_AUTH_URL",
         "username": "OPENSTACK_USERNAME",
-        "password": "OPENSTACK_PASSWORD",
+        "password": "OPENSTACK_PASSWORD",  # nosec B105: environment field name, not a password value.
         "project_name": "OPENSTACK_PROJECT_NAME",
         "user_domain_name": "OPENSTACK_USER_DOMAIN_NAME",
         "project_domain_name": "OPENSTACK_PROJECT_DOMAIN_NAME",
@@ -359,9 +364,10 @@ def discover(conn, args):
         specs.extend([
             ("compute", "compute_availability_zones", p.availability_zones, "name state.available", False),
             ("compute", "compute_hosts", lambda p=p: p.hypervisors(details=True, max_items=n), "id name hypervisor_type state status", False),
+            ("compute", "compute_services", lambda p=p: p.services(binary="nova-compute"), "id binary host availability_zone state status is_forced_down updated_at", False),
             ("compute", "host_aggregates", lambda p=p: p.aggregates(max_items=n), "id name availability_zone hosts", False),
-            ("compute", "flavors", lambda p=p: p.flavors(details=True, get_extra_specs=False, max_items=n), "id name vcpus ram disk is_public", False),
-            ("compute", "compute_quotas", lambda p=p: p.get_quota_set(project_id, usage=False), "instances cores ram key_pairs server_groups server_group_members", True),
+            ("compute", "flavors", lambda p=p: p.flavors(details=True, get_extra_specs=False, max_items=n), "id name vcpus ram disk is_public is_disabled ephemeral swap", False),
+            ("compute", "compute_quotas", lambda p=p: p.get_quota_set(project_id, usage=True), "instances cores ram key_pairs server_groups server_group_members usage.instances usage.cores usage.ram usage.server_groups usage.server_group_members reservation.instances reservation.cores reservation.ram reservation.server_groups reservation.server_group_members", True),
         ])
     if "network" in proxies:
         p = proxies["network"]
@@ -379,13 +385,13 @@ def discover(conn, args):
         ])
     if "image" in proxies:
         p = proxies["image"]
-        specs.append(("image", "images", lambda p=p: p.images(max_items=n), "id name owner_id status visibility is_protected disk_format container_format min_disk min_ram os_distro os_version", False))
+        specs.append(("image", "images", lambda p=p: p.images(max_items=n), "id name owner_id status visibility is_protected disk_format container_format min_disk min_ram os_distro os_version architecture size virtual_size hash_algo hash_value", False))
     if "block-storage" in proxies:
         p = proxies["block-storage"]
         specs.extend([
             ("block-storage", "storage_availability_zones", p.availability_zones, "name state.available", False),
             ("block-storage", "volume_types", lambda p=p: p.types(max_items=n), "id name is_public", False),
-            ("block-storage", "storage_quotas", lambda p=p: p.get_quota_set(project_id, usage=False), "volumes gigabytes snapshots backups backup_gigabytes per_volume_gigabytes", True),
+            ("block-storage", "storage_quotas", lambda p=p: p.get_quota_set(project_id, usage=True), "volumes gigabytes snapshots backups backup_gigabytes per_volume_gigabytes usage.volumes usage.gigabytes usage.snapshots usage.backups usage.backup_gigabytes reservation.volumes reservation.gigabytes reservation.snapshots reservation.backups reservation.backup_gigabytes", True),
         ])
     if "load-balancer" in proxies:
         p = proxies["load-balancer"]
@@ -396,6 +402,13 @@ def discover(conn, args):
     if "dns" in proxies:
         p = proxies["dns"]
         specs.append(("dns", "dns_zones", lambda p=p: p.zones(max_items=n), "id name project_id type ttl status", False))
+    if "container-infrastructure-management" in proxies:
+        p = proxies["container-infrastructure-management"]
+        specs.extend([
+            ("container-infrastructure-management", "container_services", p.services, "id binary host state updated_at", False),
+            ("container-infrastructure-management", "container_clusters", lambda p=p: p.clusters(max_items=n), "uuid name cluster_template_id status coe_version master_count node_count created_at updated_at", False),
+            ("container-infrastructure-management", "container_cluster_templates", lambda p=p: p.cluster_templates(max_items=n), "uuid name coe cluster_distro server_type network_driver volume_driver is_public is_hidden is_tls_disabled is_floating_ip_enabled is_master_lb_enabled", False),
+        ])
     project_sections = {
         "current_project", "current_role_assignments", "compute_quotas", "network_quotas",
         "storage_quotas", "load_balancer_quotas", "routers", "floating_ips",

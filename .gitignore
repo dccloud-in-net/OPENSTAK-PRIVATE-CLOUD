@@ -62,6 +62,9 @@ htmlcov/
 /scratch/
 *.tmp
 *.log
+*.request.json
+*.inventory.json
+*.report.json
 
 # Operating-system metadata
 .DS_Store

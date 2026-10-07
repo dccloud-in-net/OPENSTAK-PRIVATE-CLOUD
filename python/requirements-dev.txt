@@ -1,0 +1,4 @@
+-r requirements.txt
+checkov==3.2.500
+bandit==1.9.4
+PyYAML==6.0.3

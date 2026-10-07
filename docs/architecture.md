@@ -41,8 +41,10 @@ OpenStack provider. The existing Python utility continues to perform read-only
 discovery. Later Python work must address a specific validation or operational
 need that Terraform cannot reasonably satisfy.
 
-The dashed paths below are proposed. The Python read path is implemented.
-The remote state service has not been selected.
+The Terraform roots now compose reusable modules for the approved resource
+boundaries. The dashed cloud paths below remain unexecuted. Python discovery
+is implemented and was used for read-only inventory. The remote state service
+has not been selected.
 
 ```mermaid
 flowchart LR
@@ -53,18 +55,22 @@ flowchart LR
     discovery["Python discovery"] -->|Read APIs| cloud
 ```
 
-Use direct resource definitions first. Introduce a small tenant module when its
-implemented resources provide a reusable boundary. Profiles will be plain,
-reviewed values; a custom configuration language, code generator or provisioning
-service is unnecessary. Directories appear only when an approved phase needs
-files in them. Exact tool and provider versions are selected and validated in
-Phase 4, rather than inferred from API versions.
+The operator requested a module-based implementation. Identity, quotas, private
+catalogs, tenant networks, security groups, workloads, load balancing and DNS
+have small reusable modules. Roots own providers, backends and approved input
+catalogs; modules have no credentials or state backend. Profiles remain plain
+reviewed values rather than a separate configuration language or provisioning
+service. Exact tool/provider versions come from validated configuration, not
+inferred cloud API versions.
 
 The change workflow is formatting, validation, linting, security checks, relevant
-tests, plan review, human approval and then apply. Future CI jobs use the identity
-and backend permissions of the intended state scope. Plans remain restricted
-review artifacts and are removed when their approved retention ends. No pipeline
-or apply automation is implemented in this phase.
+tests, plan review, human approval and then apply. CI jobs use the identity and
+backend permissions of the intended state scope. Plans remain restricted review
+artifacts and are removed when their approved retention ends. Source-check and
+gated manual-plan workflows implement those checks. Connected execution remains
+disabled until protected settings and backend controls are verified. Apply uses
+the native saved-plan command after concrete approval; no workflow automatically
+changes resources.
 
 ## Ownership and state
 
@@ -334,8 +340,8 @@ named owners and the outstanding values remain `UNKNOWN / REQUIRES INPUT`.
 Phase 4 introduced provider configuration, version constraints and the lockfile
 without resources, an apply or backend bootstrap. Phase 5 adds the explicitly
 approved local development state setup. The next phase is Keystone identity
-foundation and requires separate Phase 6 approval. Cloud-connected plans remain
-subject to the applicable decisions above.
+foundation, now included in the operator's approval to implement Phases 6–30
+together. Cloud-connected plans remain subject to the applicable decisions above.
 
 Subsequent approved phases establish identity, quotas and networking before
 workload onboarding. Each resource change needs a reviewed plan, exact
@@ -349,6 +355,6 @@ behavior and restore exercises. Design review is not infrastructure validation.
 Rollback uses the appropriate reviewed resource change; it does not imply that
 an apply is transactional or that deleted data can be recreated from state.
 
-Phase 3 adds this design document and updates repository status. It creates no
-runtime code, credential copies, state, plans or cloud resources. Before the
-next phase, review the proposed boundaries and the outstanding decision gates.
+Phase 3 originally introduced this design without runtime code or cloud changes.
+The approved batch implements the resource modules and operational procedures;
+the outstanding platform facts and live acceptance tests remain explicit gates.

@@ -1,0 +1,1 @@
+Synthetic bytes used only by provider-mocked image registration tests.

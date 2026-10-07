@@ -642,8 +642,10 @@ CLEANUP VERIFICATION: PASS after the final repository/artifact inspection.
 The maintained source, ignored owner-only credentials and approved private
 development runtime remain intentionally retained.
 
-GIT STATUS: Final source staging and commit status are recorded in the handover.
-Local `main` has no remote; credentials and runtime data remain outside Git.
+GIT STATUS: The reviewed implementation and discovery/configuration follow-ups
+were committed as `aed3b27` on local `main`. No remote is configured. This
+register records the verified code commit; no cloud deployment formed part of
+that commit. Credentials and runtime data remain outside Git.
 
 KEY CHANGES AND VALIDATION: All five roots passed format/validate/lint and all
 eight modules passed format/lint. All 59 mocked Terraform plans passed. All

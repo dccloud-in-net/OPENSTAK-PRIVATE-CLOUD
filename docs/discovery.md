@@ -5,6 +5,24 @@ is designed or provisioned. The utility reads OpenStack APIs and writes a JSON
 report to standard output. It does not create project resources, change access,
 or request stronger credentials when access is denied.
 
+## Live host & Magnum CAPI refresh — 25 November 2026
+
+Direct read-only and operator-approved recovery checks on the Ubuntu host
+`dccloud-Precision-7820` (`192.168.88.14`) verified the live OpenStack
+all-in-one Kolla-Ansible deployment and restored Container Infra (`Magnum`):
+
+| Check | Verified Fact |
+| --- | --- |
+| Host hardware | `dccloud-Precision-7820` (`192.168.88.14`), 40 vCPUs, 61 GiB RAM, `/dev/sda2` 153 GiB / 916 GiB used. |
+| Control plane | Kolla-Ansible containers (`nova_*`, `neutron_*`, `ovn_*`, `cinder_*`, `heat_*`, `magnum_*`, `octavia_*`, `horizon`, `haproxy`) running; Keystone internal endpoint `http://192.168.88.250:5000`. |
+| Compute | `nova-compute` re-enabled (`enabled` / `up`); QEMU hypervisor `dccloud-Precision-7820` active. |
+| Networking | Neutron/OVN (`neutron-ovn-metadata-agent`, `ovn-controller`) `UP`; networks `magnum-external` (`172.29.100.0/24`), `magnum-test-net` (`10.20.30.0/24`), `demo-net`; router `magnum-egress-test` (`172.29.100.100`). |
+| Storage | `cinder-scheduler`, `cinder-volume` (`dccloud-Precision-7820@lvm-1`), and `cinder-backup` `enabled` / `up`; `cinder-csi` default `StorageClass` active in `k8s-apps`. |
+| Magnum & CAPI | Management VM `capi-management` (`Ubuntu-24.04-LTS`, `m1.large`, Floating IP `172.29.100.136`) running `k3s` `v1.37.2+k3s1`, `CAPI` `v1.14.4`, `CAPO` `v0.15.2`, and `ORC`; `[nova_client] api_version = 2.15` configured in Magnum. |
+| Workload cluster | `k8s-apps` (`v1.33.12`, 1 control plane + 2 `m1.medium` workers) `CREATE_COMPLETE` / `HEALTHY`, hosting `freshmart`, `edutrack`, `cloudops`, `microservices`, `dc-system`, `dc-data`, and `dc-ai`. |
+| Host AI & k3s | Pre-existing host `k3s` (`v1.37.2+k3s1`) and `Ollama` (`11434`, `llama3.2:3b`, `qwen2.5-coder:1.5b`) running on `192.168.88.14`. |
+| Open gaps | Single-node hypervisor (no HA), plain HTTP endpoints in lab, CAPO security-group reconciliation overwriting manual rules, and production prerequisites (`HTTPS`, remote state, backup/DR) still `UNKNOWN / REQUIRES INPUT`. |
+
 ## Read-only refresh — 7 October 2026
 
 The operator selected the OpenStack private cloud for the proposed observability

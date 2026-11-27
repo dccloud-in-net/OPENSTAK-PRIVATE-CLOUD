@@ -12,14 +12,17 @@ groups, workloads and optional service definitions are implemented as reusable
 modules. Roots keep provider configuration, state boundaries and reviewed input
 catalogs separate. Checks, plan review and recovery procedures accompany the code.
 
-Production acceptance remains open. The discovered compute host is disabled,
-no external network is visible, encryption is
-unverified and HTTPS provisioning endpoints have not been supplied. Octavia,
-Designate and Barbican were not advertised to the discovery account. Actual
-profile values, approved identity scope, backend controls and operational
-evidence remain `UNKNOWN / REQUIRES INPUT`. No infrastructure has been provisioned.
+Production acceptance remains open. On 25 November 2026, the lab host
+`dccloud-Precision-7820` (`192.168.88.14`) was verified with `nova-compute`
+re-enabled, `magnum-external` (`172.29.100.0/24`) and tenant networks active,
+`Octavia` running, `Magnum` (`CAPI/CAPO v0.15.2 + ORC`) restored, and `k8s-apps`
+(`v1.33.12`) healthy. However, single-node hypervisor capacity, storage
+encryption, verified HTTPS provisioning endpoints, remote Terraform state, and
+HA/DR evidence remain `UNKNOWN / REQUIRES INPUT` for production. Designate and
+Barbican remain unadvertised to the discovery account.
 
 See [discovery](docs/discovery.md), [architecture](docs/architecture.md),
+[OpenStack build](docs/openstack-build.md), [lifecycle](docs/lifecycle.md),
 [phase status](docs/phases.md) and [production readiness](docs/readiness.md).
 
 ## Terraform structure
@@ -60,7 +63,7 @@ independent recovery. Terraform does not load the local `OPENSTACK_*` `.env`;
 it uses an approved cloud profile through the existing credential mechanism.
 
 The verified tools are Terraform 1.14.3, OpenStack provider 3.4.0, Python 3.13
-with OpenStack SDK 4.9.0, TFLint 0.61.0 and Checkov 3.2.500. Development-only
+with OpenStack SDK 4.9.0, TFLint 0.61.0, Checkov 3.2.500 and Helm 4.1.1. Development-only
 Python dependencies, including Bandit, are declared in
 [requirements-dev.txt](python/requirements-dev.txt). OpenTofu and hosted Linux
 execution require separate validation.
@@ -75,6 +78,9 @@ On this workstation use
 The check runner copies public configuration and modules into temporary
 directories, removes inherited cloud/debug settings, verifies the lockfiles and
 runs explicit mock plans. It cleans those copies on success and failure.
+It also lints and renders the OpenTelemetry gateway with reserved test inputs
+and scans its Kubernetes manifests. See the [gateway guide](kubernetes/observability/otel_gateway/README.md)
+for optional non-running Collector configuration validation and deployment inputs.
 
 The [CI guide](docs/cicd.md) covers source checks, a gated manual connected plan,
 restricted one-day review artifacts and human-approved native apply. Code approval
@@ -87,6 +93,10 @@ The [operations guide](docs/operations.md) covers logging, monitoring, security
 events, ownership/showback and read-only postdeployment checks.
 The [observability configuration plan](docs/observability.md) records the
 OpenStack and Kubernetes inputs needed for the proposed telemetry stack.
+The [OpenTelemetry gateway chart](kubernetes/observability/otel_gateway) implements
+private mTLS collection with explicit client/destination policies and external
+Secret references. The Kubernetes cluster and observability backends still need
+the approved platform, storage, version and policy inputs in that plan.
 [Recovery](docs/recovery.md) separates state, configuration, platform and
 application-data restoration and lists the actual HA/DR evidence still needed.
 Terraform does not restore application data or encryption keys.

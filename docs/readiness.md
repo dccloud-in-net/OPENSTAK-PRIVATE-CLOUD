@@ -15,10 +15,10 @@ have been provisioned and the foundation is not production-ready.
 | Identity | Approved domains/projects/groups/memberships and project-role grants. | Real domain/role/user catalogs; positive and negative permission tests. |
 | Quotas | Finite explicit core profiles and gated Octavia/Designate quotas. | Approved limits, supported APIs, headroom and quota enforcement. |
 | Networking | Private networks/subnets, explicit routing and approved groups. | Address allocation, actual MTU/DHCP, external connectivity and effective packet isolation. |
-| Compute | Private flavor governance and approved workload selections. | Schedulable capacity; the discovered host is disabled. |
+| Compute | Private flavor governance and approved workload selections. | `dccloud-Precision-7820` is enabled in the lab, but single-node capacity and HA remain open for production. |
 | Images | Private registration with digest/provenance/expiry controls; approved references. | Actual image pipeline, scanning, patching and owner approval. |
-| Storage | Private type/access governance and encrypted-volume-backed workloads. | Backend capabilities, operator encryption setup, actual volume/key/restore tests. |
-| Optional services | Gated Octavia and Designate modules; secrets remain outside state. | Service advertisement, provider/operator support, permissions and operating agreement. |
+| Storage | Private type/access governance and encrypted-volume-backed workloads. | Backend capabilities (`lvm-1` / `cinder-csi` verified in lab), operator encryption setup, actual volume/key/restore tests. |
+| Optional services | Gated Octavia and Designate modules; secrets remain outside state. | Octavia verified running on host; Designate/Barbican remain unadvertised; provider/operator agreement required. |
 | Observability | Profile references and logging/security-event acceptance procedure. | Real collectors, alert delivery, ownership, retention and redaction. |
 | Ownership/showback | Supported project/resource attribution and measurement procedure. | Verified telemetry, approved finance rates and reporting basis. |
 | HA | Approved zone/failure-domain inputs and workload placement controls. | Independent hosts/zones and controlled compute/network/storage/service failure tests. |

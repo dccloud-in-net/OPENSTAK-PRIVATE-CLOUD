@@ -16,11 +16,14 @@ Nova, Neutron, Glance and Cinder. The visible network uses Geneve; OVN gateway
 and metadata agents report alive. These findings support designing project
 networks, subject to confirmation of the complete backend and approved topology.
 
-The only visible compute host is disabled and the compute zone is unavailable.
-No external network is visible. Encrypted volumes, secret custody, platform HA
-and recovery are unverified. HTTP was approved for read-only discovery; future
-cloud-connected provisioning requires verified HTTPS endpoints and an approved
-automation identity. API version numbers do not identify the OpenStack release.
+On 25 November 2026, `nova-compute` on `dccloud-Precision-7820` (`192.168.88.14`)
+was re-enabled, `magnum-external` (`172.29.100.0/24`) and `Octavia` were
+verified running, and `Magnum` (`CAPI/CAPO v0.15.2 + ORC`) provisioned
+`k8s-apps` (`v1.33.12`). Single-host capacity, encrypted volumes, secret custody,
+platform HA, and recovery remain unverified for production. HTTP was used for
+lab discovery; future cloud-connected Terraform provisioning requires verified
+HTTPS endpoints and an approved automation identity. API version numbers do not
+identify the OpenStack release.
 
 This repository will manage approved cloud resources through service APIs.
 Platform operators remain responsible for control-plane installation, upgrades,

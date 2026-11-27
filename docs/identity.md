@@ -160,10 +160,10 @@ limits; `prevent_destroy` guards these quota objects as well. A planned reset
 requires separate approval and must not be used to resolve a failed deployment.
 
 Quota approvals must consider actual usage, capacity and the ability to lower
-limits. Quotas cap allocations; they do not establish schedulable hosts, storage
-capacity, encryption, functioning backups or available external networks. The
-discovered disabled compute host and unresolved storage controls still block
-dependent workload acceptance.
+limits. Quotas cap allocations; they do not establish multi-host schedulable
+capacity, storage encryption, functioning backups or production HA. Single-host
+capacity and unresolved storage/HTTPS controls still block production workload
+acceptance.
 
 ## State and checks
 

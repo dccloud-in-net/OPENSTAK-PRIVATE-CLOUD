@@ -7,12 +7,14 @@ copies of the data and credentials needed to operate it.
 
 ## Availability gates
 
-The discovered compute host is disabled, the compute availability zone is not
-usable, only one storage zone is visible and no external network is visible.
-A router HA flag is not evidence of resilient routing. Platform operators must
-verify control-plane quorum, network gateway redundancy, storage replication,
-schedulable compute capacity and independent failure domains before making an
-availability claim.
+In the 25 November 2026 lab verification (`192.168.88.14` /
+`dccloud-Precision-7820`), `nova-compute` is enabled, `magnum-external`
+(`172.29.100.0/24`) is active, and `capi-management` (`172.29.100.136`) +
+`k8s-apps` (`v1.33.12`) are running, but only a single compute host and single
+Cinder `lvm-1` storage zone exist. A router HA flag is not evidence of resilient
+routing. Platform operators must verify control-plane quorum, network gateway
+redundancy, storage replication, multi-host compute capacity, and independent
+failure domains before making an availability claim.
 
 Workload zone selections must refer to the approved, tested catalog. When an
 application requires redundant instances, verify placement across independent

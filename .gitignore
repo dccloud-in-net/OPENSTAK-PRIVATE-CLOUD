@@ -69,3 +69,11 @@ htmlcov/
 # Operating-system metadata
 .DS_Store
 ._*
+
+# Nested / sibling application repositories in this workspace
+AI-DEVOPS-CLOUD-PLATFORM-OPS/
+DC-DCCLOUD-CTO/
+DCCLOUD-PRIVATE-CLOUD-SEP2026/
+Online-Ordering-application-named-FreshMart-/
+edutrack-pro/
+jarvis/
